@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Личный кабинет — BookSwap</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="/js/app.js"></script>
+  <style>[v-cloak] { display: none; }</style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+
+<div id="app" v-cloak>
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="/" class="text-xl font-bold text-gray-900 tracking-tight">BookSwap</a>
+      <nav class="flex items-center gap-3">
+        <template v-if="!currentUser">
+          <button @click="openLogin"
+                  class="text-sm font-medium text-gray-600 hover:text-gray-900 px-4 py-2 rounded-xl hover:bg-gray-100 transition">
+            Войти
+          </button>
+          <button @click="openRegister"
+                  class="text-sm font-semibold bg-gray-900 text-white px-4 py-2 rounded-xl hover:bg-gray-700 transition">
+            Зарегистрироваться
+          </button>
+        </template>
+        <template v-else>
+          <a href="/pages/post.html"
+             class="text-sm font-medium text-gray-600 hover:text-gray-900 px-3 py-2 rounded-xl hover:bg-gray-100 transition hidden sm:block">
+            + Объявление
+          </a>
+          <div class="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <div class="w-8 h-8 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-bold">
+              {{ getInitial(currentUser.name) }}
+            </div>
+            <span class="hidden sm:block">{{ currentUser.name }}</span>
+          </div>
+          <button @click="logout"
+                  class="text-sm text-gray-400 hover:text-gray-600 px-2 py-2 rounded-xl hover:bg-gray-100 transition">
+            Выйти
+          </button>
+        </template>
+      </nav>
+    </div>
+  </header>
+
+  <div class="max-w-3xl mx-auto px-4 py-8">
+
+    <!-- NOT LOGGED IN -->
+    <div v-if="!currentUser" class="text-center py-20">
+      <p class="text-5xl mb-4">🔒</p>
+      <h2 class="text-xl font-bold text-gray-900 mb-2">Необходима авторизация</h2>
+      <p class="text-gray-500 text-sm mb-6">Войдите или зарегистрируйтесь, чтобы открыть личный кабинет</p>
+      <div class="flex gap-3 justify-center">
+        <button @click="openLogin"
+                class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+          Войти
+        </button>
+        <button @click="openRegister"
+                class="border border-gray-200 text-gray-700 px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-100 transition">
+          Зарегистрироваться
+        </button>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div v-else>
+
+      <!-- PROFILE BAR -->
+      <div class="flex items-center gap-4 mb-8">
+        <div class="w-16 h-16 rounded-full bg-gray-900 text-white flex items-center justify-center text-2xl font-bold flex-shrink-0">
+          {{ getInitial(currentUser.name) }}
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-gray-900">{{ currentUser.name }}</h1>
+          <p class="text-sm text-gray-500">{{ currentUser.university || 'Университет не указан' }}</p>
+          <p v-if="currentUser.rating" class="text-sm text-yellow-500 font-medium mt-0.5">
+            ★ {{ currentUser.rating }}
+          </p>
+        </div>
+      </div>
+
+      <!-- TABS -->
+      <div class="flex gap-1 bg-gray-100 rounded-xl p-1 mb-6">
+        <button @click="activeTab = 'listings'"
+                :class="activeTab === 'listings'
+                  ? 'bg-white shadow text-gray-900 font-semibold'
+                  : 'text-gray-500 hover:text-gray-700'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">
+          Мои объявления
+        </button>
+        <button @click="activeTab = 'requests'; loadIncoming()"
+                :class="activeTab === 'requests'
+                  ? 'bg-white shadow text-gray-900 font-semibold'
+                  : 'text-gray-500 hover:text-gray-700'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">
+          Входящие
+        </button>
+        <button @click="activeTab = 'myrequests'; loadMyRequests()"
+                :class="activeTab === 'myrequests'
+                  ? 'bg-white shadow text-gray-900 font-semibold'
+                  : 'text-gray-500 hover:text-gray-700'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">
+          Мои запросы
+        </button>
+      </div>
+
+      <!-- TAB: МОИ ОБЪЯВЛЕНИЯ -->
+      <div v-if="activeTab === 'listings'">
+
+        <a href="/pages/post.html"
+           class="flex items-center justify-center gap-2 w-full border-2 border-dashed border-gray-200 rounded-2xl py-4 text-sm font-medium text-gray-500 hover:border-gray-400 hover:text-gray-700 transition mb-6">
+          + Подать объявление
+        </a>
+
+        <!-- Loading -->
+        <div v-if="loadingListings" class="space-y-4">
+          <div v-for="i in 3" :key="i"
+               class="bg-white rounded-2xl border border-gray-200 p-4 animate-pulse">
+            <div class="bg-gray-200 rounded-xl h-32 mb-4"></div>
+            <div class="bg-gray-200 rounded h-4 w-1/2 mb-2"></div>
+            <div class="bg-gray-200 rounded h-3 w-1/4"></div>
+          </div>
+        </div>
+
+        <!-- Empty -->
+        <div v-else-if="!myListings.length" class="text-center py-16">
+          <p class="text-4xl mb-3">📭</p>
+          <p class="font-semibold text-gray-900 mb-2">У вас ещё нет объявлений</p>
+          <p class="text-sm text-gray-500 mb-6">Поделитесь учебниками со студентами</p>
+          <a href="/pages/post.html"
+             class="inline-block bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+            Подать первое объявление
+          </a>
+        </div>
+
+        <!-- List -->
+        <div v-else class="space-y-4">
+          <div v-for="listing in myListings" :key="listing.id"
+               class="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+
+            <a :href="'/pages/listing.html?id=' + listing.id"
+               class="block bg-gray-100 h-36 flex items-center justify-center text-4xl hover:bg-gray-50 transition">
+              📚
+            </a>
+
+            <div class="p-4">
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <a :href="'/pages/listing.html?id=' + listing.id"
+                   class="font-semibold text-gray-900 text-sm hover:underline">
+                  {{ listing.title }}
+                </a>
+                <span class="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
+                  {{ formatDate(listing.created_at) }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-2 mb-3">
+                <span :class="listing.status === 'active'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-gray-100 text-gray-500'"
+                      class="text-xs px-2 py-1 rounded-full font-medium">
+                  {{ listing.status === 'active' ? 'Активно' : 'Передано' }}
+                </span>
+                <span class="text-xs text-gray-400">
+                  {{ dealBadge(listing.deal_type) }}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-400">
+                  {{ listing.university || '' }}
+                  <span v-if="listing.course"> · {{ listing.course }} курс</span>
+                </span>
+                <button v-if="listing.status === 'active'"
+                        @click="markTransferred(listing)"
+                        :disabled="listing._updating"
+                        class="text-xs text-gray-500 border border-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-50 hover:border-gray-300 transition disabled:opacity-50">
+                  {{ listing._updating ? '...' : 'Отметить как передано' }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: ВХОДЯЩИЕ ЗАПРОСЫ -->
+      <div v-if="activeTab === 'requests'">
+
+        <!-- Loading -->
+        <div v-if="loadingIncoming" class="space-y-3">
+          <div v-for="i in 3" :key="i"
+               class="bg-white rounded-2xl border border-gray-200 p-4 flex gap-3 animate-pulse">
+            <div class="w-10 h-10 rounded-full bg-gray-200 flex-shrink-0"></div>
+            <div class="flex-1 space-y-2">
+              <div class="bg-gray-200 rounded h-3 w-1/2"></div>
+              <div class="bg-gray-200 rounded h-3 w-3/4"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty -->
+        <div v-else-if="!incomingRequests.length" class="text-center py-16">
+          <p class="text-4xl mb-3">📬</p>
+          <p class="font-semibold text-gray-900 mb-2">Пока никто не откликнулся</p>
+          <p class="text-sm text-gray-500">Запросы появятся здесь, когда кто-то захочет забрать вашу книгу</p>
+        </div>
+
+        <!-- List -->
+        <div v-else class="space-y-3">
+          <div v-for="req in incomingRequests" :key="req.id"
+               class="bg-white rounded-2xl border border-gray-200 p-4 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-gray-200 text-gray-600 flex items-center justify-center text-sm font-bold flex-shrink-0">
+              {{ getInitial(req.requester_name || '?') }}
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium text-gray-900">{{ req.requester_name || 'Студент' }}</p>
+              <p class="text-xs text-gray-500 truncate">хочет забрать «{{ req.listing_title || 'книгу' }}»</p>
+              <p class="text-xs text-gray-400 mt-0.5">{{ formatDate(req.created_at) }}</p>
+            </div>
+            <div class="flex gap-2 flex-shrink-0">
+              <button @click="respondToRequest(req, 'accepted')"
+                      :disabled="req._updating"
+                      class="text-xs bg-gray-900 text-white px-3 py-2 rounded-lg hover:bg-gray-700 transition disabled:opacity-50">
+                Принять
+              </button>
+              <button @click="respondToRequest(req, 'declined')"
+                      :disabled="req._updating"
+                      class="text-xs border border-gray-200 text-gray-600 px-3 py-2 rounded-lg hover:bg-gray-50 transition disabled:opacity-50">
+                Отклонить
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: МОИ ЗАПРОСЫ -->
+      <div v-if="activeTab === 'myrequests'">
+
+        <!-- Loading -->
+        <div v-if="loadingMyRequests" class="space-y-3">
+          <div v-for="i in 3" :key="i"
+               class="bg-white rounded-2xl border border-gray-200 p-4 flex gap-3 animate-pulse">
+            <div class="flex-1 space-y-2">
+              <div class="bg-gray-200 rounded h-3 w-1/2"></div>
+              <div class="bg-gray-200 rounded h-3 w-1/4"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty -->
+        <div v-else-if="!myRequests.length" class="text-center py-16">
+          <p class="text-4xl mb-3">🔍</p>
+          <p class="font-semibold text-gray-900 mb-2">Вы ещё не отправляли запросы</p>
+          <p class="text-sm text-gray-500 mb-6">Найдите нужную книгу и нажмите «Хочу забрать»</p>
+          <a href="/pages/search.html"
+             class="inline-block bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+            Перейти к поиску
+          </a>
+        </div>
+
+        <!-- List -->
+        <div v-else class="space-y-3">
+          <div v-for="req in myRequests" :key="req.id"
+               class="bg-white rounded-2xl border border-gray-200 p-4 flex items-center gap-3">
+            <div class="flex-1 min-w-0">
+              <a :href="'/pages/listing.html?id=' + req.listing_id"
+                 class="text-sm font-medium text-gray-900 hover:underline truncate block">
+                {{ req.listing_title || 'Объявление' }}
+              </a>
+              <p class="text-xs text-gray-400 mt-0.5">{{ formatDate(req.created_at) }}</p>
+            </div>
+            <span class="text-xs font-semibold px-3 py-1.5 rounded-full flex-shrink-0"
+                  :class="{
+                    'bg-yellow-100 text-yellow-700': req.status === 'pending',
+                    'bg-green-100 text-green-700':  req.status === 'accepted',
+                    'bg-red-100 text-red-600':      req.status === 'declined',
+                  }">
+              {{ req.status === 'pending' ? 'Ожидает' : req.status === 'accepted' ? '✓ Принят' : '✕ Отклонён' }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="bg-gray-50 border-t border-gray-200 mt-8">
+    <div class="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <span class="text-sm font-bold text-gray-900">BookSwap</span>
+      <div class="flex gap-6 text-sm text-gray-500">
+        <a href="#" class="hover:text-gray-700 transition">О проекте</a>
+        <a href="#" class="hover:text-gray-700 transition">Контакты</a>
+        <a href="#" class="hover:text-gray-700 transition">Правила</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- AUTH MODAL -->
+  <div v-if="showAuthModal"
+       class="fixed inset-0 z-50 flex items-center justify-center"
+       @click.self="closeAuth">
+    <div class="absolute inset-0 bg-black/50"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8">
+      <button @click="closeAuth"
+              class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+      <div class="flex mb-6 bg-gray-100 rounded-xl p-1">
+        <button @click="authMode='login'"
+                :class="authMode==='login' ? 'bg-white shadow text-gray-900 font-semibold' : 'text-gray-500'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">Войти</button>
+        <button @click="authMode='register'"
+                :class="authMode==='register' ? 'bg-white shadow text-gray-900 font-semibold' : 'text-gray-500'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">Зарегистрироваться</button>
+      </div>
+      <div v-if="authMode==='login'">
+        <h2 class="text-2xl font-bold text-gray-900 mb-6">Вход</h2>
+        <div class="space-y-4">
+          <input v-model="loginEmail" type="email" placeholder="Email"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="loginPassword" type="password" placeholder="Пароль"
+                 @keyup.enter="submitLogin"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <p v-if="loginError" class="text-red-500 text-sm">{{ loginError }}</p>
+          <button @click="submitLogin" :disabled="loginLoading"
+                  class="w-full bg-gray-900 text-white py-3 rounded-xl font-semibold text-sm hover:bg-gray-700 transition disabled:opacity-50">
+            {{ loginLoading ? 'Входим...' : 'Войти' }}
+          </button>
+        </div>
+      </div>
+      <div v-if="authMode==='register'">
+        <h2 class="text-2xl font-bold text-gray-900 mb-6">Регистрация</h2>
+        <div class="space-y-4">
+          <input v-model="regName" type="text" placeholder="Имя"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regEmail" type="email" placeholder="Email"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regPassword" type="password" placeholder="Пароль"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regUniversity" type="text" placeholder="Университет (необязательно)"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <p v-if="regError" class="text-red-500 text-sm">{{ regError }}</p>
+          <button @click="submitRegister" :disabled="regLoading"
+                  class="w-full bg-gray-900 text-white py-3 rounded-xl font-semibold text-sm hover:bg-gray-700 transition disabled:opacity-50">
+            {{ regLoading ? 'Создаём аккаунт...' : 'Зарегистрироваться' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIRM MODAL -->
+  <div v-if="confirmModal.show"
+       class="fixed inset-0 z-50 flex items-center justify-center"
+       @click.self="confirmModal.show = false">
+    <div class="absolute inset-0 bg-black/50"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6 text-center">
+      <p class="text-lg font-bold text-gray-900 mb-2">Вы уверены?</p>
+      <p class="text-sm text-gray-500 mb-6">
+        Объявление «{{ confirmModal.title }}» будет отмечено как переданное и скрыто из поиска
+      </p>
+      <div class="flex gap-3">
+        <button @click="confirmModal.show = false"
+                class="flex-1 border border-gray-200 text-gray-700 py-2.5 rounded-xl text-sm font-medium hover:bg-gray-50 transition">
+          Отмена
+        </button>
+        <button @click="confirmTransfer"
+                class="flex-1 bg-gray-900 text-white py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+          Подтвердить
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  mixins: [BS.AuthModalMixin],
+
+  data() {
+    return {
+      activeTab: 'listings',
+      myListings: [],
+      loadingListings: false,
+      incomingRequests: [],
+      loadingIncoming: false,
+      myRequests: [],
+      loadingMyRequests: false,
+      confirmModal: {
+        show: false,
+        listing: null,
+        title: '',
+      },
+    };
+  },
+
+  async mounted() {
+    window.__vueApp = this;
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'requests' || tab === 'myrequests') {
+      this.activeTab = tab;
+    }
+    if (this.currentUser) {
+      await this.loadMyListings();
+      if (this.activeTab === 'requests')   await this.loadIncoming();
+      if (this.activeTab === 'myrequests') await this.loadMyRequests();
+    }
+  },
+
+  methods: {
+    getInitial:  BS.getInitial,
+    dealBadge:   BS.dealBadge,
+    formatDate:  BS.formatDate,
+
+    async loadMyListings() {
+      this.loadingListings = true;
+      try {
+        const data = await BS.API.getUserListings(this.currentUser.id);
+        this.myListings = data.listings;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        this.loadingListings = false;
+      }
+    },
+
+    async loadIncoming() {
+      if (this.incomingRequests.length) return;
+      this.loadingIncoming = true;
+      try {
+        const data = await BS.API.getIncomingRequests();
+        this.incomingRequests = data.requests;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        this.loadingIncoming = false;
+      }
+    },
+
+    async loadMyRequests() {
+      if (this.myRequests.length) return;
+      this.loadingMyRequests = true;
+      try {
+        const data = await BS.API.getMyRequests();
+        this.myRequests = data.requests;
+      } catch (e) {
+        console.error(e);
+      } finally {
+        this.loadingMyRequests = false;
+      }
+    },
+
+    async respondToRequest(req, status) {
+      req._updating = true;
+      try {
+        await BS.API.updateRequest(req.id, status);
+        // Убираем из списка входящих после ответа
+        this.incomingRequests = this.incomingRequests.filter(r => r.id !== req.id);
+      } catch (e) {
+        alert('Ошибка: ' + e.message);
+        req._updating = false;
+      }
+    },
+
+    markTransferred(listing) {
+      this.confirmModal = {
+        show: true,
+        listing,
+        title: listing.title,
+      };
+    },
+
+    async confirmTransfer() {
+      const listing = this.confirmModal.listing;
+      this.confirmModal.show = false;
+      listing._updating = true;
+
+      try {
+        await BS.API.updateStatus(listing.id, 'transferred');
+        listing.status = 'transferred';
+      } catch (e) {
+        alert('Ошибка: ' + e.message);
+      } finally {
+        listing._updating = false;
+      }
+    },
+  }
+}).mount('#app');
+</script>
+
+</body>
+</html>

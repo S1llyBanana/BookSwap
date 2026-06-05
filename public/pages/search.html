@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Поиск — BookSwap</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <script src="/js/app.js"></script>
+  <style>
+    [v-cloak] { display: none; }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-white text-gray-900">
+
+<div id="app" v-cloak>
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="/" class="text-xl font-bold text-gray-900 tracking-tight">BookSwap</a>
+      <nav class="flex items-center gap-3">
+        <template v-if="!currentUser">
+          <button @click="openLogin"
+                  class="text-sm font-medium text-gray-600 hover:text-gray-900 px-4 py-2 rounded-xl hover:bg-gray-100 transition">
+            Войти
+          </button>
+          <button @click="openRegister"
+                  class="text-sm font-semibold bg-gray-900 text-white px-4 py-2 rounded-xl hover:bg-gray-700 transition">
+            Зарегистрироваться
+          </button>
+        </template>
+        <template v-else>
+          <a href="/pages/post.html"
+             class="text-sm font-medium text-gray-600 hover:text-gray-900 px-3 py-2 rounded-xl hover:bg-gray-100 transition hidden sm:block">
+            + Объявление
+          </a>
+          <a href="/pages/profile.html"
+             class="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900">
+            <div class="w-8 h-8 rounded-full bg-gray-900 text-white flex items-center justify-center text-xs font-bold">
+              {{ getInitial(currentUser.name) }}
+            </div>
+            <span class="hidden sm:block">{{ currentUser.name }}</span>
+          </a>
+          <button @click="logout"
+                  class="text-sm text-gray-400 hover:text-gray-600 px-2 py-2 rounded-xl hover:bg-gray-100 transition">
+            Выйти
+          </button>
+        </template>
+      </nav>
+    </div>
+  </header>
+
+  <div class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- SEARCH BAR -->
+    <div class="flex gap-3 mb-4">
+      <div class="relative flex-1">
+        <span class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+        <input v-model="searchQuery"
+               type="text"
+               placeholder="Введите название учебника или предмет"
+               @keyup.enter="applyFilters"
+               class="w-full border border-gray-200 rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+      </div>
+      <button @click="applyFilters"
+              class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+        Найти
+      </button>
+    </div>
+
+    <!-- FILTERS BAR -->
+    <div class="flex gap-3 items-center mb-6 flex-wrap">
+      <select v-model="filterUniversity" @change="applyFilters"
+              class="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
+        <option value="">Университет</option>
+        <option value="СФУ">СФУ</option>
+        <option value="КГУ">КГУ</option>
+        <option value="СибГУ">СибГУ</option>
+        <option value="КГПУ">КГПУ</option>
+      </select>
+      <select v-model="filterCourse" @change="applyFilters"
+              class="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
+        <option value="">Курс</option>
+        <option value="1">1 курс</option>
+        <option value="2">2 курс</option>
+        <option value="3">3 курс</option>
+        <option value="4">4 курс</option>
+        <option value="5">5 курс</option>
+      </select>
+      <select v-model="filterType" @change="applyFilters"
+              class="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
+        <option value="">Тип материала</option>
+        <option value="book">Книга</option>
+        <option value="notes">Конспект</option>
+      </select>
+      <button @click="resetFilters"
+              class="text-sm text-gray-400 hover:text-gray-700 transition ml-auto">
+        Сбросить
+      </button>
+    </div>
+
+    <!-- RESULTS META -->
+    <div class="flex items-center justify-between mb-6">
+      <p class="text-sm text-gray-500">
+        Найдено <span class="font-semibold text-gray-900">{{ listings.length }}</span> объявлений
+      </p>
+      <select v-model="sortBy" @change="sortListings"
+              class="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-900 bg-white">
+        <option value="date">По дате</option>
+        <option value="title">По названию</option>
+      </select>
+    </div>
+
+    <!-- LOADING -->
+    <div v-if="loading" class="space-y-4">
+      <div v-for="i in 4" :key="i"
+           class="bg-white rounded-2xl border border-gray-200 p-4 flex gap-4 animate-pulse">
+        <div class="bg-gray-200 rounded-xl w-24 h-24 flex-shrink-0"></div>
+        <div class="flex-1 space-y-3 py-1">
+          <div class="bg-gray-200 rounded h-4 w-1/2"></div>
+          <div class="bg-gray-200 rounded h-3 w-1/3"></div>
+          <div class="flex gap-2">
+            <div class="bg-gray-200 rounded-full h-5 w-14"></div>
+            <div class="bg-gray-200 rounded-full h-5 w-16"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LISTINGS LIST -->
+    <div v-else-if="listings.length" class="space-y-4">
+      <a v-for="listing in listings" :key="listing.id"
+         :href="'/pages/listing.html?id=' + listing.id"
+         class="flex gap-4 bg-white rounded-2xl border border-gray-200 p-4 hover:shadow-md hover:border-gray-300 transition-all group">
+        <div class="bg-gray-100 rounded-xl w-24 h-24 flex-shrink-0 flex items-center justify-center text-3xl group-hover:bg-gray-50 transition">
+          📚
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="font-semibold text-gray-900 text-sm leading-snug line-clamp-2">
+              {{ listing.title }}
+            </h3>
+            <span class="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
+              {{ formatDate(listing.created_at) }}
+            </span>
+          </div>
+          <p class="text-xs text-gray-500 mt-1">
+            {{ listing.university || '—' }}
+            <span v-if="listing.course"> · {{ listing.course }} курс</span>
+          </p>
+          <div class="flex gap-2 flex-wrap mt-3">
+            <span class="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-600">
+              {{ typeBadge(listing.type) }}
+            </span>
+            <span :class="listing.deal_type === 'free'
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-blue-100 text-blue-700'"
+                  class="text-xs px-2 py-1 rounded-full">
+              {{ dealBadge(listing.deal_type) }}
+            </span>
+            <span class="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500">
+              {{ conditionLabel(listing.condition) }}
+            </span>
+          </div>
+        </div>
+      </a>
+    </div>
+
+    <!-- EMPTY STATE -->
+    <div v-else class="text-center py-20">
+      <p class="text-5xl mb-4">🔍</p>
+      <p class="font-semibold text-gray-900 mb-2">По вашему запросу ничего не найдено</p>
+      <p class="text-sm text-gray-500 mb-6">Попробуйте изменить фильтры или сбросить их</p>
+      <button @click="resetFilters"
+              class="bg-gray-900 text-white px-6 py-3 rounded-xl text-sm font-semibold hover:bg-gray-700 transition">
+        Сбросить фильтры
+      </button>
+    </div>
+
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="bg-gray-50 border-t border-gray-200 mt-8">
+    <div class="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <span class="text-sm font-bold text-gray-900">BookSwap</span>
+      <div class="flex gap-6 text-sm text-gray-500">
+        <a href="#" class="hover:text-gray-700 transition">О проекте</a>
+        <a href="#" class="hover:text-gray-700 transition">Контакты</a>
+        <a href="#" class="hover:text-gray-700 transition">Правила</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- AUTH MODAL -->
+  <div v-if="showAuthModal"
+       class="fixed inset-0 z-50 flex items-center justify-center"
+       @click.self="closeAuth">
+    <div class="absolute inset-0 bg-black/50"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-8">
+      <button @click="closeAuth"
+              class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+      <div class="flex mb-6 bg-gray-100 rounded-xl p-1">
+        <button @click="authMode='login'"
+                :class="authMode==='login' ? 'bg-white shadow text-gray-900 font-semibold' : 'text-gray-500'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">Войти</button>
+        <button @click="authMode='register'"
+                :class="authMode==='register' ? 'bg-white shadow text-gray-900 font-semibold' : 'text-gray-500'"
+                class="flex-1 py-2 rounded-lg text-sm transition-all">Зарегистрироваться</button>
+      </div>
+      <div v-if="authMode==='login'">
+        <h2 class="text-2xl font-bold text-gray-900 mb-6">Вход</h2>
+        <div class="space-y-4">
+          <input v-model="loginEmail" type="email" placeholder="Email"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="loginPassword" type="password" placeholder="Пароль"
+                 @keyup.enter="submitLogin"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <p v-if="loginError" class="text-red-500 text-sm">{{ loginError }}</p>
+          <button @click="submitLogin" :disabled="loginLoading"
+                  class="w-full bg-gray-900 text-white py-3 rounded-xl font-semibold text-sm hover:bg-gray-700 transition disabled:opacity-50">
+            {{ loginLoading ? 'Входим...' : 'Войти' }}
+          </button>
+        </div>
+      </div>
+      <div v-if="authMode==='register'">
+        <h2 class="text-2xl font-bold text-gray-900 mb-6">Регистрация</h2>
+        <div class="space-y-4">
+          <input v-model="regName" type="text" placeholder="Имя"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regEmail" type="email" placeholder="Email"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regPassword" type="password" placeholder="Пароль"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <input v-model="regUniversity" type="text" placeholder="Университет (необязательно)"
+                 class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-900" />
+          <p v-if="regError" class="text-red-500 text-sm">{{ regError }}</p>
+          <button @click="submitRegister" :disabled="regLoading"
+                  class="w-full bg-gray-900 text-white py-3 rounded-xl font-semibold text-sm hover:bg-gray-700 transition disabled:opacity-50">
+            {{ regLoading ? 'Создаём аккаунт...' : 'Зарегистрироваться' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  mixins: [BS.AuthModalMixin],
+
+  data() {
+    return {
+      listings: [],
+      loading: true,
+      searchQuery: '',
+      filterUniversity: '',
+      filterCourse: '',
+      filterType: '',
+      sortBy: 'date',
+    };
+  },
+
+  async mounted() {
+    window.__vueApp = this;
+    // Читаем параметры из URL
+    const params = new URLSearchParams(window.location.search);
+    this.searchQuery    = params.get('search')     || '';
+    this.filterUniversity = params.get('university') || '';
+    this.filterCourse   = params.get('course')     || '';
+    this.filterType     = params.get('type')       || '';
+
+    await this.loadListings();
+  },
+
+  methods: {
+    getInitial:     BS.getInitial,
+    typeBadge:      BS.typeBadge,
+    dealBadge:      BS.dealBadge,
+    conditionLabel: BS.conditionLabel,
+    formatDate:     BS.formatDate,
+
+    async loadListings() {
+      this.loading = true;
+      try {
+        const data = await BS.API.getListings({
+          search:     this.searchQuery,
+          university: this.filterUniversity,
+          course:     this.filterCourse,
+          type:       this.filterType,
+        });
+        this.listings = data.listings;
+        this.sortListings();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    applyFilters() {
+      // Обновляем URL без перезагрузки
+      const params = new URLSearchParams();
+      if (this.searchQuery)      params.set('search',     this.searchQuery);
+      if (this.filterUniversity) params.set('university', this.filterUniversity);
+      if (this.filterCourse)     params.set('course',     this.filterCourse);
+      if (this.filterType)       params.set('type',       this.filterType);
+      const qs = params.toString();
+      history.replaceState(null, '', qs ? '?' + qs : window.location.pathname);
+      this.loadListings();
+    },
+
+    resetFilters() {
+      this.searchQuery = '';
+      this.filterUniversity = '';
+      this.filterCourse = '';
+      this.filterType = '';
+      history.replaceState(null, '', window.location.pathname);
+      this.loadListings();
+    },
+
+    sortListings() {
+      if (this.sortBy === 'date') {
+        this.listings.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      } else {
+        this.listings.sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+      }
+    },
+  }
+}).mount('#app');
+</script>
+
+</body>
+</html>
